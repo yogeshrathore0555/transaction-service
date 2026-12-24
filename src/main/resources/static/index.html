@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Banking Microservices 360° Observability Dashboard</title>
+    <style>
+        :root {
+            --bg: #0b1120;
+            --panel: #111827;
+            --border: #1f2937;
+            --text: #f3f4f6;
+            --muted: #9ca3af;
+            --green: #10b981;
+            --red: #ef4444;
+            --amber: #f59e0b;
+            --blue: #3b82f6;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+        body { background: var(--bg); color: var(--text); padding: 20px; }
+        header {
+            display: flex; justify-content: space-between; align-items: center;
+            padding-bottom: 16px; border-bottom: 1px solid var(--border); margin-bottom: 20px;
+        }
+        header h1 { font-size: 1.4rem; font-weight: 700; color: #fff; }
+        header p { font-size: 0.85rem; color: var(--muted); }
+        .links a {
+            color: var(--blue); text-decoration: none; font-size: 0.85rem;
+            margin-left: 12px; padding: 6px 12px; border: 1px solid var(--border); border-radius: 6px;
+        }
+        .links a:hover { background: #1e293b; }
+
+        .grid-kpi { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; margin-bottom: 20px; }
+        .card {
+            background: var(--panel); border: 1px solid var(--border);
+            border-radius: 10px; padding: 16px;
+        }
+        .card h3 { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin-bottom: 10px; }
+        .kpi-val { font-size: 1.65rem; font-weight: 700; }
+        .green { color: var(--green); }
+        .red { color: var(--red); }
+
+        .two-col { display: grid; grid-template-columns: 1.15fr 1fr; gap: 16px; margin-bottom: 20px; }
+
+        .health-list { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+        .health-item {
+            display: flex; justify-content: space-between; align-items: center;
+            background: #0f172a; padding: 10px 14px; border-radius: 8px; border: 1px solid var(--border);
+            font-size: 0.88rem;
+        }
+        .badge {
+            padding: 3px 9px; border-radius: 999px; font-size: 0.75rem; font-weight: 600;
+        }
+        .badge-up { background: rgba(16, 185, 129, 0.15); color: var(--green); border: 1px solid rgba(16, 185, 129, 0.4); }
+        .badge-down { background: rgba(239, 68, 68, 0.15); color: var(--red); border: 1px solid rgba(239, 68, 68, 0.4); }
+        .badge-warn { background: rgba(245, 158, 11, 0.15); color: var(--amber); border: 1px solid rgba(245, 158, 11, 0.4); }
+
+        .topo {
+            display: flex; flex-direction: column; gap: 10px; align-items: center;
+            padding: 12px; background: #0f172a; border-radius: 8px; border: 1px solid var(--border);
+        }
+        .topo-row { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+        .node {
+            padding: 9px 12px; border-radius: 8px; border: 1px solid var(--green);
+            background: rgba(16, 185, 129, 0.08); text-align: center; min-width: 140px; font-size: 0.8rem;
+        }
+        .node.faulted { border-color: var(--red); background: rgba(239, 68, 68, 0.15); }
+        .node span { display: block; font-size: 0.7rem; color: var(--muted); margin-top: 2px; }
+        .arrow { color: var(--muted); font-size: 0.85rem; }
+
+        .btn-group { display: flex; flex-wrap: wrap; gap: 10px; }
+        button {
+            cursor: pointer; border: 1px solid var(--border); background: #1e293b; color: #fff;
+            padding: 9px 14px; border-radius: 7px; font-size: 0.84rem; font-weight: 600;
+        }
+        button:hover { filter: brightness(1.15); }
+        button.primary { background: var(--blue); border-color: var(--blue); }
+        button.danger { background: rgba(239, 68, 68, 0.2); border-color: var(--red); color: #fca5a5; }
+        button.danger.active { background: var(--red); color: #fff; }
+        button.reset { background: rgba(16, 185, 129, 0.2); border-color: var(--green); color: #6ee7b7; }
+
+        table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+        th, td { text-align: left; padding: 10px; border-bottom: 1px solid var(--border); }
+        th { color: var(--muted); font-weight: 600; }
+        tbody tr:hover { background: #1e293b; cursor: pointer; }
+
+        .step-card {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 10px 14px; margin-bottom: 8px; border-radius: 8px;
+            background: #0f172a; border-left: 4px solid var(--green);
+        }
+        .step-card.FAILED, .step-card.TIMEOUT { border-left-color: var(--red); }
+        .step-card.NOT_EXECUTED { border-left-color: var(--muted); opacity: 0.65; }
+        .step-card.BUSINESS_REJECTED { border-left-color: var(--amber); }
+        .toast { margin-top: 10px; font-size: 0.84rem; color: var(--amber); min-height: 20px; }
+    </style>
+</head>
+<body>
+
+<header>
+    <div>
+        <h1>Banking Microservices 360° Observability &amp; Operations Command Center</h1>
+        <p>Service Health • Live Dependency Map • Transaction Journey Explorer • Fault Injection • Business Impact</p>
+    </div>
+    <div class="links">
+        <a href="http://localhost:3000/explore" target="_blank">Grafana Tempo Traces ↗</a>
+        <a href="http://localhost:9090" target="_blank">Prometheus ↗</a>
+        <a href="http://localhost:8089/__admin/mappings" target="_blank">WireMock Stubs ↗</a>
+    </div>
+</header>
+
+<div class="grid-kpi">
+    <div class="card"><h3>Total Transfers</h3><div class="kpi-val" id="kpi-total">0</div></div>
+    <div class="card"><h3>Success Rate</h3><div class="kpi-val green" id="kpi-rate">100%</div></div>
+    <div class="card"><h3>Failed Transactions</h3><div class="kpi-val red" id="kpi-failed">0</div></div>
+    <div class="card"><h3>Completed Value</h3><div class="kpi-val green" id="kpi-settled">₹0</div></div>
+    <div class="card"><h3>Impacted / Failed Value</h3><div class="kpi-val red" id="kpi-impact">₹0</div></div>
+</div>
+
+<div class="card" style="margin-bottom: 20px;">
+    <h3>Demo Traffic &amp; Fault Injection Controls</h3>
+    <div class="btn-group">
+        <button class="primary" onclick="sendTransfer(15000)">▶ Initiate ₹15,000 Transfer</button>
+        <button class="primary" onclick="sendBurst()">▶▶ Send 5x Transfers</button>
+        <button onclick="sendTransfer(999999)">⚠ Insufficient Balance (₹9.99L)</button>
+        <button id="btn-cbs" class="danger" onclick="toggleCbsFailure()">Inject Core Banking Error (E1)</button>
+        <button id="btn-fraud" class="danger" onclick="toggleFraudTimeout()">Inject Fraud Timeout (6s)</button>
+        <button id="btn-payment" class="danger" onclick="toggleServiceFault('payment', 8083)">Inject Payment 500</button>
+        <button id="btn-account" class="danger" onclick="toggleServiceFault('account', 8082)">Inject Account 503</button>
+        <button id="btn-sms" class="danger" onclick="toggleSmsFailure()">Inject SMS Gateway Failure</button>
+        <button class="reset" onclick="resetAllFaults()">↺ Reset All Faults</button>
+    </div>
+    <div class="toast" id="status-msg">Ready. Click "Initiate ₹15,000 Transfer" to test an end-to-end journey.</div>
+</div>
+
+<div class="two-col">
+    <div class="card">
+        <h3>1. Real-Time Microservice &amp; Dependency Health</h3>
+        <div class="health-list">
+            <div class="health-item"><span>Transaction Service (8081)</span><span id="h-8081" class="badge badge-up">CHECKING</span></div>
+            <div class="health-item"><span>Account Service (8082)</span><span id="h-8082" class="badge badge-up">CHECKING</span></div>
+            <div class="health-item"><span>Payment Service (8083)</span><span id="h-8083" class="badge badge-up">CHECKING</span></div>
+            <div class="health-item"><span>Notification Service (8084)</span><span id="h-8084" class="badge badge-up">CHECKING</span></div>
+            <div class="health-item"><span>Core Banking Mock (E1)</span><span id="h-cbs" class="badge badge-up">HEALTHY</span></div>
+            <div class="health-item"><span>Fraud API Mock (E2)</span><span id="h-fraud" class="badge badge-up">HEALTHY</span></div>
+            <div class="health-item"><span>SMS/Email Gateway (E3)</span><span id="h-sms" class="badge badge-up">HEALTHY</span></div>
+            <div class="health-item"><span>OTel + Tempo + Prometheus</span><span class="badge badge-up">ACTIVE</span></div>
+        </div>
+    </div>
+
+    <div class="card">
+        <h3>2. Live Transaction Dependency Topology</h3>
+        <div class="topo">
+            <div class="topo-row">
+                <div class="node" id="node-tx"><strong>Transaction Service (A)</strong><span>/transfer/initiate</span></div>
+            </div>
+            <div class="arrow">↓ &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; ↓ &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; ↓</div>
+            <div class="topo-row">
+                <div class="node" id="node-acc"><strong>Account Service (B)</strong><span>/account/validate</span></div>
+                <div class="node" id="node-pay"><strong>Payment Service (C)</strong><span>/payment/process</span></div>
+                <div class="node" id="node-not"><strong>Notification (D)</strong><span>/notification/send</span></div>
+            </div>
+            <div class="arrow">↓ &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; ↓ &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; ↓</div>
+            <div class="topo-row">
+                               <div class="node" id="node-cbs"><strong>Core Banking (E1)</strong><span>/cbs/balance &amp; /post</span></div>
+                <div class="node" id="node-fraud"><strong>Fraud Engine (E2)</strong><span>/fraud/check</span></div>
+                <div class="node" id="node-sms"><strong>SMS Gateway (E3)</strong><span>/gateway/notify</span></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="two-col">
+    <div class="card">
+        <h3>3. Recent Transactions (Click a Row to Inspect Journey)</h3>
+        <table>
+            <thead>
+            <tr>
+                <th>Transaction ID</th>
+                <th>Correlation ID</th>
+                <th>Amount</th>
+                <th>Status</th>
+                <th>Alert</th>
+            </tr>
+            </thead>
+            <tbody id="tx-table"></tbody>
+        </table>
+    </div>
+    <div class="card">
+        <h3>4. Step-by-Step Transaction Journey Waterfall</h3>
+        <div id="journey-detail" style="color: #9ca3af; font-size: 0.9rem;">
+            Select any transaction on the left to inspect its microservice hops, latency, HTTP status, and skipped steps.
+        </div>
+    </div>
+</div>
+
+<script>
+    const TX_API = "http://localhost:8081";
+    const WIREMOCK_ADMIN = "http://localhost:8089/__admin/mappings";
+
+    const STUB_IDS = {
+        fraud: "99999999-9999-9999-9999-999999999991",
+        sms: "99999999-9999-9999-9999-999999999992",
+        cbs: "99999999-9999-9999-9999-999999999993"
+    };
+
+    let faults = { cbs: false, fraud: false, payment: false, account: false, sms: false };
+
+    function setMsg(txt) {
+        const el = document.getElementById("status-msg");
+        if (el) el.textContent = txt;
+    }
+
+    async function sendTransfer(amount) {
+        setMsg("Initiating ₹" + amount.toLocaleString() + " transfer...");
+        try {
+            const res = await fetch(TX_API + "/transfer/initiate", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ fromAccount: "ACC-1001", toAccount: "ACC-2002", amount: amount })
+            });
+            const data = await res.json();
+            setMsg("Completed " + data.transactionId + " (" + data.correlationId + ") → Status: " + data.status + " | TraceID: " + data.traceId);
+            await refreshAll();
+            if (data.transactionId) {
+                await loadJourney(data.transactionId);
+            }
+        } catch (e) {
+            setMsg("Error calling Transaction Service (8081): " + e.message);
+        }
+    }
+
+    async function sendBurst() {
+        for (let i = 0; i < 5; i++) {
+            await sendTransfer(2500 + i * 1000);
+        }
+    }
+
+    async function toggleCbsFailure() {
+        faults.cbs = !faults.cbs;
+        try {
+            if (faults.cbs) {
+                await fetch(WIREMOCK_ADMIN + "/" + STUB_IDS.cbs, { method: "DELETE" }).catch(() => {});
+                await fetch(WIREMOCK_ADMIN, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        id: STUB_IDS.cbs,
+                        priority: 1,
+                        request: { method: "POST", url: "/cbs/post" },
+                        response: { status: 503, jsonBody: { error: "Core Banking (E1) Ledger Unavailable" } }
+                    })
+                });
+                setMsg("Injected Core Banking (E1) 503 Error in WireMock.");
+            } else {
+                await fetch(WIREMOCK_ADMIN + "/" + STUB_IDS.cbs, { method: "DELETE" });
+                setMsg("Restored Core Banking (E1).");
+            }
+        } catch (e) {
+            setMsg("WireMock error (is 8089 running?): " + e.message);
+        }
+        updateFaultUI();
+    }
+
+    async function toggleFraudTimeout() {
+        faults.fraud = !faults.fraud;
+        try {
+            if (faults.fraud) {
+                await fetch(WIREMOCK_ADMIN + "/" + STUB_IDS.fraud, { method: "DELETE" }).catch(() => {});
+                await fetch(WIREMOCK_ADMIN, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        id: STUB_IDS.fraud,
+                        priority: 1,
+                        request: { method: "POST", url: "/fraud/check" },
+                        response: { status: 504, fixedDelayMilliseconds: 6000 }
+                    })
+                });
+                setMsg("Injected 6s Fraud API Timeout in WireMock.");
+            } else {
+                await fetch(WIREMOCK_ADMIN + "/" + STUB_IDS.fraud, { method: "DELETE" });
+                setMsg("Removed Fraud API Timeout.");
+            }
+        } catch (e) {
+            setMsg("WireMock error (is 8089 running?): " + e.message);
+        }
+        updateFaultUI();
+    }
+
+    async function toggleSmsFailure() {
+        faults.sms = !faults.sms;
+        try {
+            if (faults.sms) {
+                await fetch(WIREMOCK_ADMIN + "/" + STUB_IDS.sms, { method: "DELETE" }).catch(() => {});
+                await fetch(WIREMOCK_ADMIN, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        id: STUB_IDS.sms,
+                        priority: 1,
+                        request: { method: "POST", url: "/gateway/notify" },
+                        response: { status: 502, jsonBody: { error: "SMS Gateway Down" } }
+                    })
+                });
+                setMsg("Injected SMS/Email Gateway 502 Failure (Non-blocking).");
+            } else {
+                await fetch(WIREMOCK_ADMIN + "/" + STUB_IDS.sms, { method: "DELETE" });
+                setMsg("Restored SMS/Email Gateway.");
+            }
+        } catch (e) {
+            setMsg("WireMock error (is 8089 running?): " + e.message);
+        }
+        updateFaultUI();
+    }
+
+    async function toggleServiceFault(svc, port) {
+        faults[svc] = !faults[svc];
+        try {
+            const res = await fetch("http://localhost:" + port + "/" + svc + "/fault?enabled=" + faults[svc], { method: "POST" });
+            if (!res.ok) throw new Error("HTTP " + res.status);
+            setMsg("Toggled " + svc + "-service fault to: " + faults[svc]);
+        } catch (e) {
+            faults[svc] = !faults[svc];
+            setMsg("Failed to reach " + svc + "-service on port " + port + ": " + e.message);
+        }
+        updateFaultUI();
+    }
+
+    async function resetAllFaults() {
+        setMsg("Resetting all faults across WireMock and Microservices...");
+        await Promise.allSettled([
+            fetch(WIREMOCK_ADMIN + "/" + STUB_IDS.cbs, { method: "DELETE" }),
+            fetch(WIREMOCK_ADMIN + "/" + STUB_IDS.fraud, { method: "DELETE" }),
+            fetch(WIREMOCK_ADMIN + "/" + STUB_IDS.sms, { method: "DELETE" }),
+            fetch("http://localhost:8082/account/fault?enabled=false", { method: "POST" }),
+            fetch("http://localhost:8083/payment/fault?enabled=false", { method: "POST" })
+        ]);
+
+        faults = { cbs: false, fraud: false, payment: false, account: false, sms: false };
+        updateFaultUI();
+        setMsg("All simulated faults cleared. Click 'Initiate ₹15,000 Transfer' for a 100% end-to-end SUCCESS.");
+    }
+
+    function updateFaultUI() {
+        document.getElementById("btn-cbs")?.classList.toggle("active", faults.cbs);
+        document.getElementById("btn-fraud")?.classList.toggle("active", faults.fraud);
+        document.getElementById("btn-payment")?.classList.toggle("active", faults.payment);
+        document.getElementById("btn-account")?.classList.toggle("active", faults.account);
+        document.getElementById("btn-sms")?.classList.toggle("active", faults.sms);
+
+        document.getElementById("node-cbs")?.classList.toggle("faulted", faults.cbs);
+        document.getElementById("node-fraud")?.classList.toggle("faulted", faults.fraud);
+        document.getElementById("node-pay")?.classList.toggle("faulted", faults.payment);
+        document.getElementById("node-acc")?.classList.toggle("faulted", faults.account);
+        document.getElementById("node-sms")?.classList.toggle("faulted", faults.sms);
+
+        document.getElementById("h-cbs").textContent = faults.cbs ? "DOWN (503)" : "HEALTHY";
+        document.getElementById("h-cbs").className = faults.cbs ? "badge badge-down" : "badge badge-up";
+
+        document.getElementById("h-fraud").textContent = faults.fraud ? "DEGRADED (TIMEOUT)" : "HEALTHY";
+        document.getElementById("h-fraud").className = faults.fraud ? "badge badge-down" : "badge badge-up";
+
+        document.getElementById("h-sms").textContent = faults.sms ? "DOWN (502)" : "HEALTHY";
+        document.getElementById("h-sms").className = faults.sms ? "badge badge-warn" : "badge badge-up";
+    }
+
+    async function checkPort(port) {
+        const el = document.getElementById("h-" + port);
+        try {
+            const r = await fetch("http://localhost:" + port + "/actuator/health");
+            if (r.ok) {
+                el.textContent = "UP";
+                el.className = "badge badge-up";
+                return;
+            }
+        } catch (_) {}
+        el.textContent = "DOWN";
+        el.className = "badge badge-down";
+    }
+
+    async function loadJourney(txId) {
+        const res = await fetch(TX_API + "/api/transactions/" + txId);
+        const data = await res.json();
+        const tx = data.transaction;
+        const container = document.getElementById("journey-detail");
+
+        container.innerHTML = "";
+
+        const summaryDiv = document.createElement("div");
+        summaryDiv.style.marginBottom = "12px";
+        summaryDiv.style.color = "#fff";
+        summaryDiv.textContent = tx.transaction_id + " | Corr: " + tx.correlation_id + " | Amount: ₹" + Number(tx.amount).toLocaleString() + (tx.failure_reason ? " | Root Cause: " + tx.failure_reason : "");
+        container.appendChild(summaryDiv);
+
+        data.steps.forEach(function (s) {
+            const card = document.createElement("div");
+            card.className = "step-card " + s.result;
+
+            const left = document.createElement("div");
+            const title = document.createElement("strong");
+            title.textContent = "Step " + s.step_number + ": " + s.service_name;
+            const sub = document.createElement("div");
+            sub.style.fontSize = "0.78rem";
+            sub.style.color = "#9ca3af";
+            sub.textContent = s.operation + (s.error_detail ? " — " + s.error_detail : "");
+            left.appendChild(title);
+            left.appendChild(sub);
+
+            const right = document.createElement("div");
+            right.style.textAlign = "right";
+            const badge = document.createElement("span");
+            badge.className = "badge " + (s.result === "SUCCESS" ? "badge-up" : (s.result === "NOT_EXECUTED" ? "badge-warn" : "badge-down"));
+            badge.textContent = s.result;
+            const timing = document.createElement("div");
+            timing.style.fontSize = "0.75rem";
+            timing.style.color = "#9ca3af";
+            timing.style.marginTop = "3px";
+            timing.textContent = s.duration_ms + " ms" + (s.http_status ? " (HTTP " + s.http_status + ")" : "");
+            right.appendChild(badge);
+            right.appendChild(timing);
+
+            card.appendChild(left);
+            card.appendChild(right);
+            container.appendChild(card);
+        });
+    }
+
+    async function refreshAll() {
+        [8081, 8082, 8083, 8084].forEach(checkPort);
+
+        try {
+            const sumRes = await fetch(TX_API + "/api/metrics/summary");
+            const sum = await sumRes.json();
+            const total = Number(sum.total_transactions || 0);
+            const ok = Number(sum.successful_transactions || 0);
+            const rate = total === 0 ? 100 : Math.round((ok / total) * 100);
+
+            document.getElementById("kpi-total").textContent = total;
+            document.getElementById("kpi-rate").textContent = rate + "%";
+            document.getElementById("kpi-failed").textContent = sum.failed_transactions || 0;
+            document.getElementById("kpi-settled").textContent = "₹" + Number(sum.settled_amount_inr || 0).toLocaleString();
+            document.getElementById("kpi-impact").textContent = "₹" + Number(sum.failed_amount_inr || 0).toLocaleString();
+
+            const listRes = await fetch(TX_API + "/api/transactions");
+            const txs = await listRes.json();
+            const tbody = document.getElementById("tx-table");
+            tbody.innerHTML = "";
+
+            txs.forEach(function (t) {
+                const tr = document.createElement("tr");
+                tr.onclick = function () {
+                    loadJourney(t.transaction_id);
+                };
+
+                const tdId = document.createElement("td");
+                tdId.textContent = t.transaction_id;
+                tdId.style.fontWeight = "bold";
+
+                const tdCorr = document.createElement("td");
+                tdCorr.textContent = t.correlation_id;
+
+                const tdAmt = document.createElement("td");
+                tdAmt.textContent = "₹" + Number(t.amount).toLocaleString();
+
+                const tdStatus = document.createElement("td");
+                const badge = document.createElement("span");
+                badge.className = "badge " + (t.status === "SUCCESS" ? "badge-up" : (t.status === "BUSINESS_REJECTED" ? "badge-warn" : "badge-down"));
+                badge.textContent = t.status;
+                tdStatus.appendChild(badge);
+
+                const tdAlert = document.createElement("td");
+                tdAlert.textContent = t.notification_status || "-";
+
+                tr.appendChild(tdId);
+                tr.appendChild(tdCorr);
+                tr.appendChild(tdAmt);
+                tr.appendChild(tdStatus);
+                tr.appendChild(tdAlert);
+                tbody.appendChild(tr);
+            });
+        } catch (e) {
+            console.error("Refresh error:", e);
+        }
+    }
+
+    window.addEventListener("DOMContentLoaded", function () {
+        refreshAll();
+        setInterval(refreshAll, 5000);
+    });
+</script>
+</body>
+</html>
